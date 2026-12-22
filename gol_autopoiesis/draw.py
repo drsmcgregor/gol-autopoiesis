@@ -42,6 +42,8 @@ def plot(
     mark: Sequence[Cell] = (),
     title: Optional[str] = None,
     labels: bool = True,
+    mark_style: str = "square",
+    frame: bool = False,
 ):
     """Draw a Pattern, Config, or set of cells (cells drawn grey) on `ax`."""
     if isinstance(obj, Config):
@@ -82,7 +84,11 @@ def plot(
     ax.imshow(rgba, origin="lower", extent=(x0, x1 + 1, y0, y1 + 1), interpolation="nearest")
 
     for c in mark:
-        ax.add_patch(plt.Rectangle((c[0] + 0.2, c[1] + 0.2), 0.6, 0.6, color="green", alpha=0.7))
+        if mark_style == "outline":
+            ax.add_patch(plt.Rectangle((c[0] + 0.08, c[1] + 0.08), 0.84, 0.84, fill=False,
+                                       ec="#1a9850", lw=2.2, zorder=5))
+        else:
+            ax.add_patch(plt.Rectangle((c[0] + 0.2, c[1] + 0.2), 0.6, 0.6, color="green", alpha=0.7))
     if origin and x0 <= 0 <= x1 and y0 <= 0 <= y1:
         ax.plot(0.5, 0.5, "o", color="red", markersize=4)
 
@@ -97,9 +103,10 @@ def plot(
     else:
         ax.set_xticks([])
         ax.set_yticks([])
-    ax.tick_params(length=0)
-    for s in ax.spines.values():
-        s.set_visible(False)
+    ax.tick_params(which="both", length=0)
+    for sp in ax.spines.values():
+        sp.set_visible(frame)
+        sp.set_color("dimgray")
     ax.set_xlim(x0, x1 + 1)
     ax.set_ylim(y0, y1 + 1)
     ax.set_aspect("equal")
@@ -132,3 +139,58 @@ def png(fig) -> bytes:
     fig.savefig(buf, format="png", dpi=150)
     plt.close(fig)
     return buf.getvalue()
+
+
+def census_figure(
+    x: Config,
+    ncols: Optional[int] = None,
+    tile: float = 0.5,
+    gap: float = 0.16,
+    config_size: float = 1.8,
+    bounds: Optional[Bounds] = None,
+):
+    """Configuration, an arrow, and its patch census (one tile per copy,
+    centre cell marked) inside a border. Returns the (closed) figure."""
+    from matplotlib.patches import FancyArrowPatch, FancyBboxPatch
+
+    from .patches import census
+
+    tiles = census(x)
+    n = len(tiles)
+    if ncols is None:
+        ncols = max(1, int(np.ceil(np.sqrt(n * 1.6))))
+    nrows = int(np.ceil(n / ncols))
+
+    pad, arrow_w = 0.25, 0.9
+    box_w = ncols * tile + (ncols - 1) * gap + 2 * pad
+    box_h = nrows * tile + (nrows - 1) * gap + 2 * pad
+    H = max(config_size, box_h) + 0.2
+    W = config_size + arrow_w + box_w + 0.2
+    fig = plt.figure(figsize=(W, H))
+
+    def rect(left, bottom, w, h):  # inches -> figure fraction
+        return [left / W, bottom / H, w / W, h / H]
+
+    cy = (H - config_size) / 2
+    axc = fig.add_axes(rect(0.1, cy, config_size, config_size))
+    plot(axc, x, bounds=bounds, origin=False, labels=False)
+
+    bx0, by0 = 0.1 + config_size + arrow_w, (H - box_h) / 2
+    fig.patches.append(FancyArrowPatch(
+        ((0.1 + config_size + 0.12) / W, H / 2 / H), ((bx0 - 0.12) / W, H / 2 / H),
+        transform=fig.transFigure, arrowstyle="-|>", mutation_scale=14, lw=1.4, color="black"))
+    fig.patches.append(FancyBboxPatch(
+        (bx0 / W, by0 / H), box_w / W, box_h / H, transform=fig.transFigure,
+        boxstyle="round,pad=0,rounding_size=0.015", fill=False, lw=1.2, ec="black"))
+
+    for i, p in enumerate(tiles):
+        r, k = divmod(i, ncols)
+        left = bx0 + pad + k * (tile + gap)
+        bottom = by0 + box_h - pad - tile - r * (tile + gap)
+        ax = fig.add_axes(rect(left, bottom, tile, tile))
+        plot(ax, p, bounds=(-1, 1, -1, 1), origin=False, mark=[(0, 0)], labels=False,
+             mark_style="outline", frame=True)
+        ax.grid(which="minor", color="dimgray", linewidth=0.6)
+
+    plt.close(fig)
+    return fig
