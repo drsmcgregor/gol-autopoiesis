@@ -20,3 +20,9 @@ def test_dynamics():
 def test_census_twins():
     a, b = shapes.CENSUS_TWIN_A, shapes.CENSUS_TWIN_B
     assert a != b and census_counter(a) == census_counter(b)
+
+
+def test_still_twins():
+    a, b = shapes.STILL_TWIN_A, shapes.STILL_TWIN_B
+    assert gol.step(a) == a and gol.step(b) == b
+    assert a != b and census_counter(a) == census_counter(b)

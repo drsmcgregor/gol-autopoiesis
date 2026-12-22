@@ -69,8 +69,24 @@ CENSUS_TWIN_B = from_ascii("""
 #.....
 """)
 
+# Two still lifes (18 cells, connected, not related by any symmetry) with the
+# same patch census, hence identical census trajectories. Provisional names.
+STILL_TWIN_A = from_ascii("""
+....##......
+...#.#......
+#.#..#.##.##
+##...##.##.#
+""")
+STILL_TWIN_B = from_ascii("""
+.......##...
+......#.#...
+#.##.#..#.##
+##.##...##.#
+""")
+
 ALL = {
     "BLOCK": BLOCK, "TUB": TUB, "BLINKER_H": BLINKER_H, "BLINKER_V": BLINKER_V,
     "FIGURE_8": FIGURE_8, "GLIDER": GLIDER, "LWSS": LWSS,
     "CENSUS_TWIN_A": CENSUS_TWIN_A, "CENSUS_TWIN_B": CENSUS_TWIN_B,
+    "STILL_TWIN_A": STILL_TWIN_A, "STILL_TWIN_B": STILL_TWIN_B,
 }
