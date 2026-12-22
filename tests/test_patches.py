@@ -36,3 +36,12 @@ def test_lex_order_groups_duplicates():
     ws = [word(p) for p in census(shapes.CENSUS_TWIN_A)]
     assert ws == sorted(ws)
     assert census(shapes.CENSUS_TWIN_A) == census(shapes.CENSUS_TWIN_B)
+
+
+def test_coarse_graining_figure_runs():
+    import matplotlib
+    matplotlib.use("Agg")
+    from gol_autopoiesis import draw, shapes
+    draw.coarse_graining_figure(shapes.GLIDER, 4)
+    draw.coarse_graining_figure(shapes.BLINKER_H, 2, shown=2, duplicates="copies")
+    draw.census_figure(shapes.GLIDER, duplicates="count")

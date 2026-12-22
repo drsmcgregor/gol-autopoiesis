@@ -141,6 +141,59 @@ def png(fig) -> bytes:
     return buf.getvalue()
 
 
+def _census_entries(x, order="lex", duplicates="copies"):
+    """[(patch, count)] for drawing. duplicates="copies": one entry per copy
+    (count None); "count": one entry per distinct patch with its multiplicity."""
+    from .patches import census, word
+
+    ps = census(x, order=order)
+    if duplicates == "copies":
+        return [(p, None) for p in ps]
+    if duplicates != "count":
+        raise ValueError(duplicates)
+    out, seen = [], {}
+    for p in ps:
+        k = p.key()
+        if k in seen:
+            out[seen[k]][1] += 1
+        else:
+            seen[k] = len(out)
+            out.append([p, 1])
+    return [(p, n) for p, n in out]
+
+
+def _tile(fig, rect, p, count=None, count_size=7):
+    ax = fig.add_axes(rect)
+    plot(ax, p, bounds=(-1, 1, -1, 1), origin=False, mark=[(0, 0)], labels=False,
+         mark_style="outline", frame=True)
+    ax.grid(which="minor", color="dimgray", linewidth=0.6)
+    if count is not None:
+        ax.text(0.5, 1.04, f"{count}", transform=ax.transAxes, ha="center", va="bottom",
+                fontsize=count_size)
+    return ax
+
+
+def _box(fig, W, H, x0, y0, w, h, lw=1.2):
+    from matplotlib.patches import FancyBboxPatch
+    fig.patches.append(FancyBboxPatch(
+        (x0 / W, y0 / H), w / W, h / H, transform=fig.transFigure,
+        boxstyle="round,pad=0,rounding_size=0.015", fill=False, lw=lw, ec="black"))
+
+
+def _arrow(fig, W, H, a, b, style="-|>", ls="-", lw=1.4, scale=14):
+    from matplotlib.patches import FancyArrowPatch
+    fig.patches.append(FancyArrowPatch(
+        (a[0] / W, a[1] / H), (b[0] / W, b[1] / H), transform=fig.transFigure,
+        arrowstyle=style, mutation_scale=scale, lw=lw, color="black", linestyle=ls))
+
+
+def _common_bounds(xs, pad=1, min_size=5):
+    cells = set()
+    for x in xs:
+        cells |= x.support()
+    return _bounds(cells, pad=pad, min_size=min_size)
+
+
 def census_figure(
     xs,
     ncols: Optional[int] = None,
@@ -149,11 +202,13 @@ def census_figure(
     cell: float = 0.25,
     bounds: Optional[Bounds] = None,
     order: str = "lex",
+    duplicates: str = "copies",
 ):
     """One or more configurations, each with an arrow to their patch census
     (one tile per copy, centre cell marked) inside a border. Several
     configurations must share a census; all are drawn at the same scale.
-    Tiles are in lexicographic order by default (order="position" for
+    duplicates="count" draws each distinct patch once with its multiplicity
+    above it. Tiles are in lexicographic order by default (order="position" for
     spatial order). Returns the (closed) figure."""
     from matplotlib.patches import FancyArrowPatch, FancyBboxPatch
 
@@ -166,11 +221,13 @@ def census_figure(
     if any(census_counter(x) != c0 for x in xs[1:]):
         raise ValueError("configurations do not share a patch census")
 
-    tiles = census(xs[0], order=order)
-    n = len(tiles)
+    entries = _census_entries(xs[0], order=order, duplicates=duplicates)
+    n = len(entries)
     if ncols is None:
         ncols = max(1, int(np.ceil(np.sqrt(n * 1.6))))
     nrows = int(np.ceil(n / ncols))
+    if duplicates == "count":
+        gap = max(gap, 0.22)
 
     # Config panels: one cell = `cell` inches, common bounds so scales match.
     if bounds is None:
@@ -217,14 +274,81 @@ def census_figure(
         (bx0 / W, by0 / H), box_w / W, box_h / H, transform=fig.transFigure,
         boxstyle="round,pad=0,rounding_size=0.015", fill=False, lw=1.2, ec="black"))
 
-    for i, p in enumerate(tiles):
+    for i, (p, cnt) in enumerate(entries):
         r, k = divmod(i, ncols)
         left = bx0 + pad + k * (tile + gap)
         bottom = by0 + box_h - pad - tile - r * (tile + gap)
-        ax = fig.add_axes(rect(left, bottom, tile, tile))
-        plot(ax, p, bounds=(-1, 1, -1, 1), origin=False, mark=[(0, 0)], labels=False,
-             mark_style="outline", frame=True)
-        ax.grid(which="minor", color="dimgray", linewidth=0.6)
+        _tile(fig, rect(left, bottom, tile, tile), p, cnt)
+
+    plt.close(fig)
+    return fig
+
+
+def coarse_graining_figure(
+    x: Config,
+    steps: int,
+    shown: int = 1,
+    duplicates: str = "count",
+    cell: float = 0.16,
+    tile: float = 0.34,
+    hgap: float = 0.6,
+    vgap: float = 0.65,
+    macro_arrows: bool = True,
+    macro_style: str = "--",
+):
+    """Top row: x, tau(x), ..., tau^steps(x) linked by arrows. Bottom row: their
+    patch censuses in compact form (first `shown` tiles in lexicographic order,
+    then an ellipsis), with an arrow down from each configuration. Census
+    boxes are linked by arrows too if `macro_arrows` (line style
+    `macro_style`). Returns the (closed) figure."""
+    from . import gol
+
+    xs = gol.evolve(x, steps)
+    b = _common_bounds(xs)
+    pw, ph = (b[1] - b[0] + 1) * cell, (b[3] - b[2] + 1) * cell
+    pad, tgap, ell_w = 0.1, 0.1, 0.32
+    count_h = 0.16 if duplicates == "count" else 0.0
+    box_w = 2 * pad + shown * tile + (shown - 1) * tgap + ell_w
+    box_h = 2 * pad + tile + count_h
+    col_w = max(pw, box_w)
+    margin = 0.1
+    n = len(xs)
+    W = 2 * margin + n * col_w + (n - 1) * hgap
+    H = 2 * margin + ph + vgap + box_h
+    fig = plt.figure(figsize=(W, H))
+
+    def rect(left, bottom, w, h):
+        return [left / W, bottom / H, w / W, h / H]
+
+    top_y = H - margin - ph
+    box_y = margin
+    for i, xi in enumerate(xs):
+        cx = margin + i * (col_w + hgap) + col_w / 2
+        ax = fig.add_axes(rect(cx - pw / 2, top_y, pw, ph))
+        plot(ax, xi, bounds=b, origin=False, labels=False)
+        for sp in ax.spines.values():
+            sp.set_visible(True)
+            sp.set_color("dimgray")
+
+        bx = cx - box_w / 2
+        _box(fig, W, H, bx, box_y, box_w, box_h, lw=1.0)
+        entries = _census_entries(xi, duplicates=duplicates)[:shown]
+        for k, (p, cnt) in enumerate(entries):
+            _tile(fig, rect(bx + pad + k * (tile + tgap), box_y + pad, tile, tile), p, cnt,
+                  count_size=6)
+        fig.text((bx + pad + shown * (tile + tgap) + (ell_w - tgap) / 2) / W,
+                 (box_y + pad + tile / 2) / H, "\u2026", ha="center", va="center",
+                 fontsize=11)
+
+        _arrow(fig, W, H, (cx, top_y - 0.06), (cx, box_y + box_h + 0.06), lw=1.1, scale=10)
+        if i + 1 < n:
+            nx = cx + col_w + hgap
+            _arrow(fig, W, H, (cx + pw / 2 + 0.08, top_y + ph / 2),
+                   (nx - pw / 2 - 0.08, top_y + ph / 2), lw=1.1, scale=10)
+            if macro_arrows:
+                _arrow(fig, W, H, (cx + box_w / 2 + 0.08, box_y + box_h / 2),
+                       (nx - box_w / 2 - 0.08, box_y + box_h / 2), lw=1.1, scale=10,
+                       ls=macro_style)
 
     plt.close(fig)
     return fig
