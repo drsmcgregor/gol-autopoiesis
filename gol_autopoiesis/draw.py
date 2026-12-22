@@ -142,43 +142,75 @@ def png(fig) -> bytes:
 
 
 def census_figure(
-    x: Config,
+    xs,
     ncols: Optional[int] = None,
     tile: float = 0.5,
     gap: float = 0.16,
-    config_size: float = 1.8,
+    cell: float = 0.25,
     bounds: Optional[Bounds] = None,
 ):
-    """Configuration, an arrow, and its patch census (one tile per copy,
-    centre cell marked) inside a border. Returns the (closed) figure."""
+    """One or more configurations, each with an arrow to their patch census
+    (one tile per copy, centre cell marked) inside a border. Several
+    configurations must share a census; all are drawn at the same scale.
+    Returns the (closed) figure."""
     from matplotlib.patches import FancyArrowPatch, FancyBboxPatch
 
-    from .patches import census
+    from .patches import census, census_counter
 
-    tiles = census(x)
+    if isinstance(xs, Config):
+        xs = [xs]
+    xs = list(xs)
+    c0 = census_counter(xs[0])
+    if any(census_counter(x) != c0 for x in xs[1:]):
+        raise ValueError("configurations do not share a patch census")
+
+    tiles = census(xs[0])
     n = len(tiles)
     if ncols is None:
         ncols = max(1, int(np.ceil(np.sqrt(n * 1.6))))
     nrows = int(np.ceil(n / ncols))
 
-    pad, arrow_w = 0.25, 0.9
+    # Config panels: one cell = `cell` inches, common bounds so scales match.
+    if bounds is None:
+        bs = [_bounds(x.support(), pad=1, min_size=5) for x in xs]
+        wmax = max(b[1] - b[0] + 1 for b in bs)
+        hmax = max(b[3] - b[2] + 1 for b in bs)
+        panel_bounds = []
+        for b in bs:  # grow each to the common size, centred
+            dw, dh = wmax - (b[1] - b[0] + 1), hmax - (b[3] - b[2] + 1)
+            panel_bounds.append((b[0] - dw // 2, b[1] + dw - dw // 2,
+                                 b[2] - dh // 2, b[3] + dh - dh // 2))
+    else:
+        panel_bounds = [bounds] * len(xs)
+        wmax, hmax = bounds[1] - bounds[0] + 1, bounds[3] - bounds[2] + 1
+    pw, ph = wmax * cell, hmax * cell
+    vgap = 0.5
+
+    pad, arrow_w, margin = 0.25, 1.1, 0.1
     box_w = ncols * tile + (ncols - 1) * gap + 2 * pad
     box_h = nrows * tile + (nrows - 1) * gap + 2 * pad
-    H = max(config_size, box_h) + 0.2
-    W = config_size + arrow_w + box_w + 0.2
+    left_h = len(xs) * ph + (len(xs) - 1) * vgap
+    H = max(left_h, box_h) + 2 * margin
+    W = pw + arrow_w + box_w + 2 * margin
     fig = plt.figure(figsize=(W, H))
 
     def rect(left, bottom, w, h):  # inches -> figure fraction
         return [left / W, bottom / H, w / W, h / H]
 
-    cy = (H - config_size) / 2
-    axc = fig.add_axes(rect(0.1, cy, config_size, config_size))
-    plot(axc, x, bounds=bounds, origin=False, labels=False)
+    bx0, by0 = margin + pw + arrow_w, (H - box_h) / 2
+    top = (H + left_h) / 2
+    for i, (x, b) in enumerate(zip(xs, panel_bounds)):
+        bottom = top - (i + 1) * ph - i * vgap
+        ax = fig.add_axes(rect(margin, bottom, pw, ph))
+        plot(ax, x, bounds=b, origin=False, labels=False)
+        y_mid = bottom + ph / 2
+        # arrows aim at the box edge; with several sources they converge
+        y_end = H / 2 + (y_mid - H / 2) * 0.35
+        fig.patches.append(FancyArrowPatch(
+            ((margin + pw + 0.12) / W, y_mid / H), ((bx0 - 0.1) / W, y_end / H),
+            transform=fig.transFigure, arrowstyle="-|>", mutation_scale=14, lw=1.4,
+            color="black"))
 
-    bx0, by0 = 0.1 + config_size + arrow_w, (H - box_h) / 2
-    fig.patches.append(FancyArrowPatch(
-        ((0.1 + config_size + 0.12) / W, H / 2 / H), ((bx0 - 0.12) / W, H / 2 / H),
-        transform=fig.transFigure, arrowstyle="-|>", mutation_scale=14, lw=1.4, color="black"))
     fig.patches.append(FancyBboxPatch(
         (bx0 / W, by0 / H), box_w / W, box_h / H, transform=fig.transFigure,
         boxstyle="round,pad=0,rounding_size=0.015", fill=False, lw=1.2, ec="black"))

@@ -18,3 +18,13 @@ def test_census_patches_nonempty_and_on_M():
 def test_census_translation_invariant():
     x = Config(GLIDER)
     assert census_counter(x) == census_counter(x.shift((7, -3)))
+
+
+def test_census_figure_rejects_different_censuses():
+    import matplotlib
+    matplotlib.use("Agg")
+    import pytest
+    from gol_autopoiesis import draw, shapes
+    draw.census_figure([shapes.CENSUS_TWIN_A, shapes.CENSUS_TWIN_B])
+    with pytest.raises(ValueError):
+        draw.census_figure([shapes.GLIDER, shapes.BLOCK])
