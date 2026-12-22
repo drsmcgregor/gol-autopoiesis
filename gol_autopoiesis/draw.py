@@ -109,7 +109,8 @@ def plot(
 
 
 def row(objs: Sequence, size: float = 1.6, common_bounds: bool = False, titles=None, **kw):
-    """Plot objects side by side; returns the figure."""
+    """Plot objects side by side. Returns the (closed) figure: shown if it is a
+    cell's last expression, otherwise use display(fig) or fig.savefig(...)."""
     n = len(objs)
     fig, axs = plt.subplots(1, n, figsize=(size * n, size), squeeze=False)
     bounds = kw.pop("bounds", None)
@@ -121,6 +122,8 @@ def row(objs: Sequence, size: float = 1.6, common_bounds: bool = False, titles=N
     for i, (ax, o) in enumerate(zip(axs[0], objs)):
         plot(ax, o, bounds=bounds, title=None if titles is None else titles[i], **kw)
     fig.tight_layout()
+    # Closed so notebooks show it once (via the returned object), not twice.
+    plt.close(fig)
     return fig
 
 
