@@ -1,9 +1,11 @@
+#@title Setup { display-mode: "form" }
 # Paste as the first cell of a notebook. Needs a Colab secret named GH_TOKEN
 # (fine-grained token, read-only "Contents" access to this repo only).
 import os, subprocess, sys
 from google.colab import userdata
 
-UPDATE = False  # True: fetch latest changes from GitHub and reload them
+UPDATE = False  #@param {type:"boolean"}
+# UPDATE ticked: fetch latest changes from GitHub and reload them
 REPO = "drsmcgregor/gol-autopoiesis"
 DIR = "/content/gol-autopoiesis"
 
