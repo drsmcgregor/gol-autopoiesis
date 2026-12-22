@@ -23,9 +23,24 @@ def located_patches(x: Config) -> List[Tuple[Cell, Pattern]]:
     return [(c, patch(x, c)) for c in cells]
 
 
-def census(x: Config) -> List[Pattern]:
-    """Patch census as a list (one entry per copy)."""
-    return [p for _, p in located_patches(x)]
+_READING = [(dx, dy) for dy in (1, 0, -1) for dx in (-1, 0, 1)]  # top row first
+
+
+def word(p: Pattern) -> str:
+    """The patch as a 9-character 0/1 string in reading order (top-left first)."""
+    return "".join(str(p[d]) for d in _READING)
+
+
+def census(x: Config, order: str = "lex") -> List[Pattern]:
+    """Patch census as a list (one entry per copy).
+    order="lex": sorted by `word`, so equal patches are adjacent;
+    order="position": by centre position, top row first."""
+    ps = [p for _, p in located_patches(x)]
+    if order == "lex":
+        ps.sort(key=word)
+    elif order != "position":
+        raise ValueError(order)
+    return ps
 
 
 def census_counter(x: Config) -> Counter:

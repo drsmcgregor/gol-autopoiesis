@@ -28,3 +28,11 @@ def test_census_figure_rejects_different_censuses():
     draw.census_figure([shapes.CENSUS_TWIN_A, shapes.CENSUS_TWIN_B])
     with pytest.raises(ValueError):
         draw.census_figure([shapes.GLIDER, shapes.BLOCK])
+
+
+def test_lex_order_groups_duplicates():
+    from gol_autopoiesis import shapes
+    from gol_autopoiesis.patches import word
+    ws = [word(p) for p in census(shapes.CENSUS_TWIN_A)]
+    assert ws == sorted(ws)
+    assert census(shapes.CENSUS_TWIN_A) == census(shapes.CENSUS_TWIN_B)

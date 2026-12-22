@@ -148,11 +148,13 @@ def census_figure(
     gap: float = 0.16,
     cell: float = 0.25,
     bounds: Optional[Bounds] = None,
+    order: str = "lex",
 ):
     """One or more configurations, each with an arrow to their patch census
     (one tile per copy, centre cell marked) inside a border. Several
     configurations must share a census; all are drawn at the same scale.
-    Returns the (closed) figure."""
+    Tiles are in lexicographic order by default (order="position" for
+    spatial order). Returns the (closed) figure."""
     from matplotlib.patches import FancyArrowPatch, FancyBboxPatch
 
     from .patches import census, census_counter
@@ -164,7 +166,7 @@ def census_figure(
     if any(census_counter(x) != c0 for x in xs[1:]):
         raise ValueError("configurations do not share a patch census")
 
-    tiles = census(xs[0])
+    tiles = census(xs[0], order=order)
     n = len(tiles)
     if ncols is None:
         ncols = max(1, int(np.ceil(np.sqrt(n * 1.6))))
