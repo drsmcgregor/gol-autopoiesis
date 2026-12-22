@@ -3,7 +3,7 @@
 import os, subprocess, sys
 from google.colab import userdata
 
-UPDATE = False  # True: fetch latest changes from GitHub (then restart runtime)
+UPDATE = False  # True: fetch latest changes from GitHub and reload them
 REPO = "drsmcgregor/gol-autopoiesis"
 DIR = "/content/gol-autopoiesis"
 
@@ -15,6 +15,9 @@ else:
     subprocess.run(["git", "clone", "-q", url, DIR], check=True)
 if DIR not in sys.path:
     sys.path.insert(0, DIR)
+
+for name in [m for m in sys.modules if m == "gol_autopoiesis" or m.startswith("gol_autopoiesis.")]:
+    del sys.modules[name]  # drop any already-imported copy so changes take effect
 
 import gol_autopoiesis as ga
 from gol_autopoiesis import gol, draw
