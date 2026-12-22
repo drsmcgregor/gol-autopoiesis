@@ -332,13 +332,15 @@ def coarse_graining_figure(
 
         bx = cx - box_w / 2
         _box(fig, W, H, bx, box_y, box_w, box_h, lw=1.0)
-        entries = _census_entries(xi, duplicates=duplicates)[:shown]
+        all_entries = _census_entries(xi, duplicates=duplicates)
+        entries = all_entries[:shown]
         for k, (p, cnt) in enumerate(entries):
             _tile(fig, rect(bx + pad + k * (tile + tgap), box_y + pad, tile, tile), p, cnt,
                   count_size=6)
-        fig.text((bx + pad + shown * (tile + tgap) + (ell_w - tgap) / 2) / W,
-                 (box_y + pad + tile / 2) / H, "\u2026", ha="center", va="center",
-                 fontsize=11)
+        if len(all_entries) > shown:  # ellipsis only when something is hidden
+            fig.text((bx + pad + shown * (tile + tgap) + (ell_w - tgap) / 2) / W,
+                     (box_y + pad + tile / 2) / H, "\u2026", ha="center", va="center",
+                     fontsize=11)
 
         _arrow(fig, W, H, (cx, top_y - 0.06), (cx, box_y + box_h + 0.06), lw=1.1, scale=10)
         if i + 1 < n:

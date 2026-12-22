@@ -45,3 +45,11 @@ def test_coarse_graining_figure_runs():
     draw.coarse_graining_figure(shapes.GLIDER, 4)
     draw.coarse_graining_figure(shapes.BLINKER_H, 2, shown=2, duplicates="copies")
     draw.census_figure(shapes.GLIDER, duplicates="count")
+
+
+def test_figures_handle_empty_census():
+    import matplotlib
+    matplotlib.use("Agg")
+    from gol_autopoiesis import draw, shapes
+    draw.coarse_graining_figure(shapes.CENSUS_TWIN_B, 5)  # dies out at step 4
+    draw.census_figure(Config())
