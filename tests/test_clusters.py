@@ -48,5 +48,6 @@ def test_glider_block_collision():
     end = cluster_graph(xs[11:])
     assert end.labels[end.facts[0]] == shapes.BLOCK.support()
     draw.cluster_census_figure(xs)
+    draw.cluster_graph_figure(xs, census_boxes=True)
     for y in (xs[0], Config()):
         draw.cluster_figure(y)
