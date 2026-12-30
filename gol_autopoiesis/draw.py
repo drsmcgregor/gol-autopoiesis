@@ -356,6 +356,9 @@ def coarse_graining_figure(
     return fig
 
 
+CLUSTER_BOX_COLOUR = "#EEEEEE"  # background of individual cluster boxes
+
+
 def cluster_graph_figure(xs: Sequence[Config], cell: float = 0.13, hgap: float = 0.4,
                          vgap: float = 0.25, configs: bool = True, reach: int = 2,
                          links: bool = True, census_boxes: bool = False):
@@ -392,8 +395,8 @@ def cluster_graph_figure(xs: Sequence[Config], cell: float = 0.13, hgap: float =
         for x, y in S:
             ax.add_patch(plt.Rectangle((x0 + x, y0 + y), 1, 1, fc="black", ec="dimgray", lw=0.5))
 
-    def border(x0, y0, w, h):
-        ax.add_patch(FancyBboxPatch((x0, y0), w, h, fc="white", ec="black", lw=1,
+    def border(x0, y0, w, h, fc="white"):
+        ax.add_patch(FancyBboxPatch((x0, y0), w, h, fc=fc, ec="black", lw=1,
                                     boxstyle="round,pad=0,rounding_size=0.5"))
 
     box, left = {}, 0.0
@@ -411,7 +414,7 @@ def cluster_graph_figure(xs: Sequence[Config], cell: float = 0.13, hgap: float =
         for F in col:
             w, h = size[F][0] + 2 * pad, size[F][1] + 2 * pad
             box[F] = (cx - w / 2, cx + w / 2, top - h / 2)
-            border(cx - w / 2, top - h, w, h)
+            border(cx - w / 2, top - h, w, h, CLUSTER_BOX_COLOUR)
             cells(shape(F), cx - w / 2 + pad, top - h + pad)
             top -= h + vg
         left += colw[t] + hg
@@ -484,7 +487,7 @@ def cluster_figure(x: Config, colour: bool = True, cell: float = 0.2,
         for F, w in zip(r, colw):
             sx, sy = l + (w - size[F][0]) / 2, top - (h + size[F][1]) / 2
             ax.add_patch(FancyBboxPatch((sx - pad, sy - pad), size[F][0] + 2 * pad, size[F][1] + 2 * pad,
-                                        fc="white", ec="black", lw=1,
+                                        fc=CLUSTER_BOX_COLOUR, ec="black", lw=1,
                                         boxstyle="round,pad=0,rounding_size=0.5"))
             draw_cells(shape(F), sx, sy, cols[F])
             l += w + gap
