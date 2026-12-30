@@ -84,9 +84,14 @@ STILL_TWIN_B = from_ascii("""
 ##.##...##.#
 """)
 
+# A glider about to collide with a block. The first interaction is at step 4;
+# from step 11 on a single block is left.
+GLIDER_AND_BLOCK = Config(GLIDER.support() | BLOCK.shift((4, 0)).support())
+
 ALL = {
     "BLOCK": BLOCK, "TUB": TUB, "BLINKER_H": BLINKER_H, "BLINKER_V": BLINKER_V,
     "FIGURE_8": FIGURE_8, "GLIDER": GLIDER, "LWSS": LWSS,
+    "GLIDER_AND_BLOCK": GLIDER_AND_BLOCK,
     "CENSUS_TWIN_A": CENSUS_TWIN_A, "CENSUS_TWIN_B": CENSUS_TWIN_B,
     "STILL_TWIN_A": STILL_TWIN_A, "STILL_TWIN_B": STILL_TWIN_B,
 }

@@ -356,10 +356,13 @@ def coarse_graining_figure(
     return fig
 
 
-def cluster_graph_figure(xs: Sequence[Config], cell: float = 0.13, hgap: float = 0.55,
-                         vgap: float = 0.25, configs: bool = True, reach: int = 2):
+def cluster_graph_figure(xs: Sequence[Config], cell: float = 0.13, hgap: float = 0.4,
+                         vgap: float = 0.25, configs: bool = True, reach: int = 2,
+                         links: bool = True):
     """Cluster graph of a trajectory, time running left to right. Each node is
-    drawn as its cluster's shape. With `configs`, the configurations are drawn
+    drawn as its cluster's shape. links=False omits the edges and boxes the
+    shapes at each time step together instead (see `cluster_census_figure`);
+    the layout is the same, so the two can be compared. With `configs`, the configurations are drawn
     above their columns. Vertical order of nodes follows position in the grid,
     for legibility only. Returns the (closed) figure."""
     from matplotlib.patches import FancyArrowPatch, FancyBboxPatch
@@ -367,7 +370,8 @@ def cluster_graph_figure(xs: Sequence[Config], cell: float = 0.13, hgap: float =
     from .clusters import cluster_graph, shape
 
     g = cluster_graph(xs, reach=reach)
-    cols = [[F for F in g.facts if F.time == t] for t in range(len(xs))]
+    cols = [sorted((F for F in g.facts if F.time == t),
+                   key=lambda F: -sum(c[1] for c in F.cells) / len(F.cells)) for t in range(len(xs))]
     size = {F: tuple(max(c[i] for c in shape(F)) + 1 for i in (0, 1)) for F in g.facts}
     pad = 0.6  # node border, in cells
     hg, vg = hgap / cell, vgap / cell
@@ -375,7 +379,7 @@ def cluster_graph_figure(xs: Sequence[Config], cell: float = 0.13, hgap: float =
     cw, ch = b[1] - b[0] + 1, b[3] - b[2] + 1
     colw = [max([size[F][0] + 2 * pad for F in col] + ([cw] if configs else []) + [1]) for col in cols]
     colh = [sum(size[F][1] + 2 * pad for F in col) + vg * max(len(col) - 1, 0) for col in cols]
-    gh, W = max(colh + [1]), sum(colw) + hg * (len(xs) - 1)
+    gh, W = max(colh + [1 + 2 * pad]), sum(colw) + hg * (len(xs) - 1)
     H = gh + (ch + 2 * vg if configs else 0)
     m = 0.5
     fig = plt.figure(figsize=((W + 2 * m) * cell, (H + 2 * m) * cell))
@@ -388,6 +392,10 @@ def cluster_graph_figure(xs: Sequence[Config], cell: float = 0.13, hgap: float =
         for x, y in S:
             ax.add_patch(plt.Rectangle((x0 + x, y0 + y), 1, 1, fc="black", ec="dimgray", lw=0.5))
 
+    def border(x0, y0, w, h):
+        ax.add_patch(FancyBboxPatch((x0, y0), w, h, fc="white", ec="black", lw=1,
+                                    boxstyle="round,pad=0,rounding_size=0.5"))
+
     box, left = {}, 0.0
     for t, col in enumerate(cols):
         cx = left + colw[t] / 2
@@ -396,17 +404,85 @@ def cluster_graph_figure(xs: Sequence[Config], cell: float = 0.13, hgap: float =
             ax.add_patch(plt.Rectangle((x0, y0), cw, ch, fc="white", ec="dimgray", lw=0.8))
             cells(((x - b[0], y - b[2]) for x, y in xs[t].support()), x0, y0)
         top = (gh + colh[t]) / 2
+        if not links:
+            w = max([size[F][0] for F in col] + [1]) + 2 * pad
+            h = max(colh[t], 1 + 2 * pad)
+            border(cx - w / 2, (gh - h) / 2, w, h)
         for F in col:
             w, h = size[F][0] + 2 * pad, size[F][1] + 2 * pad
             box[F] = (cx - w / 2, cx + w / 2, top - h / 2)
-            ax.add_patch(FancyBboxPatch((cx - w / 2, top - h), w, h, fc="white", ec="black", lw=1,
-                                        boxstyle="round,pad=0,rounding_size=0.5"))
+            if links:
+                border(cx - w / 2, top - h, w, h)
             cells(shape(F), cx - w / 2 + pad, top - h + pad)
             top -= h + vg
         left += colw[t] + hg
-    for F, G in g.edges:
+    for F, G in g.edges if links else ():
         ax.add_patch(FancyArrowPatch((box[F][1] + 0.2, box[F][2]), (box[G][0] - 0.2, box[G][2]),
                                      arrowstyle="-|>", mutation_scale=9, lw=1, color="black",
                                      shrinkA=0, shrinkB=0))
+    plt.close(fig)
+    return fig
+
+
+def cluster_census_figure(xs: Sequence[Config], **kw):
+    """The cluster census at each step of a trajectory: the shapes present, with
+    multiplicity, and no links between steps. Order within a box means nothing.
+    Takes the same options as `cluster_graph_figure`. Returns the (closed) figure."""
+    return cluster_graph_figure(xs, links=False, **kw)
+
+
+# Okabe-Ito colours (distinguishable with colour-blindness); reused if there are more clusters.
+CLUSTER_COLOURS = ("#0072B2", "#D55E00", "#009E73", "#CC79A7", "#E69F00", "#56B4E9", "#000000")
+
+
+def cluster_figure(x: Config, colour: bool = True, cell: float = 0.2,
+                   bounds: Optional[Bounds] = None, ncols: Optional[int] = None):
+    """A configuration with an arrow to its clusters, in a box. With `colour`,
+    each cluster has the same colour on both sides. Returns the (closed) figure."""
+    from .clusters import clusters, shape
+
+    cs = clusters(x)
+    cols = {F: CLUSTER_COLOURS[i % len(CLUSTER_COLOURS)] if colour else "black"
+            for i, F in enumerate(cs)}
+    b = bounds or _bounds(x.support(), pad=1, min_size=5)
+    cw, ch = b[1] - b[0] + 1, b[3] - b[2] + 1
+    size = {F: tuple(max(c[i] for c in shape(F)) + 1 for i in (0, 1)) for F in cs}
+    ncols = ncols or max(1, int(np.ceil(np.sqrt(len(cs)))))
+    gap = 1.5
+    rows = [cs[i:i + ncols] for i in range(0, len(cs), ncols)]
+    colw = [max(size[r[k]][0] for r in rows if k < len(r)) for k in range(min(ncols, len(cs)))]
+    rowh = [max(size[F][1] for F in r) for r in rows]
+    bw = max(sum(colw) + gap * (len(colw) + 1), 3)
+    bh = max(sum(rowh) + gap * (len(rows) + 1), 3)
+    arrow, m = 5, 0.5
+    W, H = cw + arrow + bw, max(ch, bh)
+    fig = plt.figure(figsize=((W + 2 * m) * cell, (H + 2 * m) * cell))
+    ax = fig.add_axes([0, 0, 1, 1])
+    ax.set_xlim(-m, W + m)
+    ax.set_ylim(-m, H + m)
+    ax.axis("off")
+
+    def draw_cells(S, x0, y0, col):
+        for i, j in S:
+            ax.add_patch(plt.Rectangle((x0 + i, y0 + j), 1, 1, fc=col, ec="dimgray", lw=0.6))
+
+    y0 = (H - ch) / 2
+    draw_cells(((i, j) for i in range(cw) for j in range(ch)), 0, y0, "white")
+    for F in cs:
+        draw_cells(((i - b[0], j - b[2]) for i, j in F.cells
+                    if b[0] <= i <= b[1] and b[2] <= j <= b[3]), 0, y0, cols[F])
+    from matplotlib.patches import FancyArrowPatch, FancyBboxPatch
+    ax.add_patch(FancyArrowPatch((cw + 0.8, H / 2), (cw + arrow - 0.8, H / 2), arrowstyle="-|>",
+                                 mutation_scale=14, lw=1.4, color="black", shrinkA=0, shrinkB=0))
+    left = cw + arrow
+    ax.add_patch(FancyBboxPatch((left, (H - bh) / 2), bw, bh, fc="white", ec="black", lw=1.2,
+                                boxstyle="round,pad=0,rounding_size=0.5"))
+    top = (H + bh) / 2 - gap
+    for r, h in zip(rows, rowh):
+        l = left + gap
+        for F, w in zip(r, colw):
+            draw_cells(shape(F), l + (w - size[F][0]) / 2, top - (h + size[F][1]) / 2, cols[F])
+            l += w + gap
+        top -= h + gap
     plt.close(fig)
     return fig

@@ -39,3 +39,14 @@ def test_empty_and_figure():
     assert cluster_graph([Config()]).facts == ()
     draw.cluster_graph_figure([Config(), Config()])
     draw.cluster_graph_figure(gol.evolve(blocks(1), 2))
+
+
+def test_glider_block_collision():
+    xs = gol.evolve(shapes.GLIDER_AND_BLOCK, 12)
+    assert [len(clusters(x)) for x in xs] == [2, 2, 2, 2, 1, 2, 2, 3, 1, 3, 2, 1, 1]
+    assert xs[11] == xs[12]
+    end = cluster_graph(xs[11:])
+    assert end.labels[end.facts[0]] == shapes.BLOCK.support()
+    draw.cluster_census_figure(xs)
+    for y in (xs[0], Config()):
+        draw.cluster_figure(y)
