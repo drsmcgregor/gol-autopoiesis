@@ -354,3 +354,59 @@ def coarse_graining_figure(
 
     plt.close(fig)
     return fig
+
+
+def cluster_graph_figure(xs: Sequence[Config], cell: float = 0.13, hgap: float = 0.55,
+                         vgap: float = 0.25, configs: bool = True, reach: int = 2):
+    """Cluster graph of a trajectory, time running left to right. Each node is
+    drawn as its cluster's shape. With `configs`, the configurations are drawn
+    above their columns. Vertical order of nodes follows position in the grid,
+    for legibility only. Returns the (closed) figure."""
+    from matplotlib.patches import FancyArrowPatch, FancyBboxPatch
+
+    from .clusters import cluster_graph, shape
+
+    g = cluster_graph(xs, reach=reach)
+    cols = [[F for F in g.facts if F.time == t] for t in range(len(xs))]
+    size = {F: tuple(max(c[i] for c in shape(F)) + 1 for i in (0, 1)) for F in g.facts}
+    pad = 0.6  # node border, in cells
+    hg, vg = hgap / cell, vgap / cell
+    b = _common_bounds(xs)
+    cw, ch = b[1] - b[0] + 1, b[3] - b[2] + 1
+    colw = [max([size[F][0] + 2 * pad for F in col] + ([cw] if configs else []) + [1]) for col in cols]
+    colh = [sum(size[F][1] + 2 * pad for F in col) + vg * max(len(col) - 1, 0) for col in cols]
+    gh, W = max(colh + [1]), sum(colw) + hg * (len(xs) - 1)
+    H = gh + (ch + 2 * vg if configs else 0)
+    m = 0.5
+    fig = plt.figure(figsize=((W + 2 * m) * cell, (H + 2 * m) * cell))
+    ax = fig.add_axes([0, 0, 1, 1])
+    ax.set_xlim(-m, W + m)
+    ax.set_ylim(-m, H + m)
+    ax.axis("off")
+
+    def cells(S, x0, y0):
+        for x, y in S:
+            ax.add_patch(plt.Rectangle((x0 + x, y0 + y), 1, 1, fc="black", ec="dimgray", lw=0.5))
+
+    box, left = {}, 0.0
+    for t, col in enumerate(cols):
+        cx = left + colw[t] / 2
+        if configs:
+            x0, y0 = cx - cw / 2, H - ch
+            ax.add_patch(plt.Rectangle((x0, y0), cw, ch, fc="white", ec="dimgray", lw=0.8))
+            cells(((x - b[0], y - b[2]) for x, y in xs[t].support()), x0, y0)
+        top = (gh + colh[t]) / 2
+        for F in col:
+            w, h = size[F][0] + 2 * pad, size[F][1] + 2 * pad
+            box[F] = (cx - w / 2, cx + w / 2, top - h / 2)
+            ax.add_patch(FancyBboxPatch((cx - w / 2, top - h), w, h, fc="white", ec="black", lw=1,
+                                        boxstyle="round,pad=0,rounding_size=0.5"))
+            cells(shape(F), cx - w / 2 + pad, top - h + pad)
+            top -= h + vg
+        left += colw[t] + hg
+    for F, G in g.edges:
+        ax.add_patch(FancyArrowPatch((box[F][1] + 0.2, box[F][2]), (box[G][0] - 0.2, box[G][2]),
+                                     arrowstyle="-|>", mutation_scale=9, lw=1, color="black",
+                                     shrinkA=0, shrinkB=0))
+    plt.close(fig)
+    return fig
