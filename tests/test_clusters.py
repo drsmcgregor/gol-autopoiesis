@@ -51,3 +51,13 @@ def test_glider_block_collision():
     draw.cluster_graph_figure(xs, census_boxes=True)
     for y in (xs[0], Config()):
         draw.cluster_figure(y)
+
+
+def test_captions_one_per_subfigure():
+    import pytest
+    xs = gol.evolve(shapes.GLIDER_AND_BLOCK, 3)
+    draw.cluster_figure(xs[0], captions=["left", None])
+    draw.cluster_census_figure(xs, captions=["$x_t$", "a long caption " * 20])
+    draw.cluster_graph_figure(xs, configs=False, captions="only one")
+    with pytest.raises(ValueError):
+        draw.cluster_graph_figure(xs, captions=["one"])

@@ -356,17 +356,42 @@ def coarse_graining_figure(
     return fig
 
 
+def _captions(captions, n, widths, cell, size):
+    """Check there are n captions, wrap each to its width (in cells) and return
+    (texts, heights in cells). Text with $ or a line break is not wrapped."""
+    import textwrap
+
+    if captions is None:
+        return [None] * n, [0.0] * n
+    if isinstance(captions, str):
+        captions = [captions]
+    captions = list(captions)
+    if len(captions) != n:
+        raise ValueError(f"expected {n} caption(s), one per subfigure; got {len(captions)}")
+    texts, heights = [], []
+    for c, w in zip(captions, widths):
+        if c and "$" not in c and "\n" not in c:
+            c = "\n".join(textwrap.wrap(c, max(8, int(w * cell * 72 / (0.5 * size)))))
+        texts.append(c)
+        heights.append((c.count("\n") + 1) * size * 1.35 / 72 / cell + 0.8 if c else 0.0)
+    return texts, heights
+
+
 CLUSTER_BOX_COLOUR = "#EEEEEE"  # background of individual cluster boxes
 
 
 def cluster_graph_figure(xs: Sequence[Config], cell: float = 0.13, hgap: float = 0.4,
                          vgap: float = 0.25, configs: bool = True, reach: int = 2,
-                         links: bool = True, census_boxes: bool = False):
+                         links: bool = True, census_boxes: bool = False,
+                         captions: Optional[Sequence[Optional[str]]] = None,
+                         caption_size: float = 18):
     """Cluster graph of a trajectory, time running left to right. Each node is
     drawn as its cluster's shape in a box. census_boxes=True adds an outer box
     around the clusters at each time step; links=False omits the edges. Neither
     changes the layout, so the figures can be compared. With `configs`, the configurations are drawn
-    above their columns. Vertical order of nodes follows position in the grid,
+    above their columns, linked by arrows. Census boxes are linked by arrows
+    only when links=False. `captions` gives one caption per subfigure (None to
+    skip one), top first: configurations, then graph or censuses. Vertical order of nodes follows position in the grid,
     for legibility only. Returns the (closed) figure."""
     from matplotlib.patches import FancyArrowPatch, FancyBboxPatch
 
@@ -383,12 +408,13 @@ def cluster_graph_figure(xs: Sequence[Config], cell: float = 0.13, hgap: float =
     colw = [max([size[F][0] + 2 * (pad + outer) for F in col] + ([cw] if configs else []) + [1]) for col in cols]
     colh = [sum(size[F][1] + 2 * pad for F in col) + vg * max(len(col) - 1, 0) for col in cols]
     gh, W = max(colh + [1]) + 2 * outer, sum(colw) + hg * (len(xs) - 1)
-    H = gh + (ch + 2 * vg if configs else 0)
+    caps, cap_h = _captions(captions, 2 if configs else 1, [W, W], cell, caption_size)
+    H = gh + (ch + 2 * vg + cap_h[0] if configs else 0)
     m = 0.5
-    fig = plt.figure(figsize=((W + 2 * m) * cell, (H + 2 * m) * cell))
+    fig = plt.figure(figsize=((W + 2 * m) * cell, (H + cap_h[-1] + 2 * m) * cell))
     ax = fig.add_axes([0, 0, 1, 1])
     ax.set_xlim(-m, W + m)
-    ax.set_ylim(-m, H + m)
+    ax.set_ylim(-m - cap_h[-1], H + m)
     ax.axis("off")
 
     def cells(S, x0, y0):
@@ -399,18 +425,36 @@ def cluster_graph_figure(xs: Sequence[Config], cell: float = 0.13, hgap: float =
         ax.add_patch(FancyBboxPatch((x0, y0), w, h, fc=fc, ec="black", lw=1,
                                     boxstyle="round,pad=0,rounding_size=0.5"))
 
+    def arrow(a, b, y):  # one step of a trajectory
+        ax.add_patch(FancyArrowPatch((a + 0.3, y), (b - 0.3, y), arrowstyle="-|>", mutation_scale=11,
+                                     lw=1.4, color="black", shrinkA=0, shrinkB=0))
+
+    def caption(text, y):
+        if text:
+            ax.text(W / 2, y - 0.8, text, ha="center", va="top", fontsize=caption_size)
+
+    caption(caps[-1], 0)
+    if configs:
+        caption(caps[0], H - ch)
     box, left = {}, 0.0
+    config_end = census_end = None  # right edges in the previous column
     for t, col in enumerate(cols):
         cx = left + colw[t] / 2
         if configs:
             x0, y0 = cx - cw / 2, H - ch
             ax.add_patch(plt.Rectangle((x0, y0), cw, ch, fc="white", ec="dimgray", lw=0.8))
             cells(((x - b[0], y - b[2]) for x, y in xs[t].support()), x0, y0)
+            if t:
+                arrow(config_end, x0, y0 + ch / 2)
+            config_end = x0 + cw
         top = (gh + colh[t]) / 2
         if census_boxes:
             w = max([size[F][0] + 2 * pad for F in col] + [1]) + 2 * outer
             h = max(colh[t], 1) + 2 * outer
             border(cx - w / 2, (gh - h) / 2, w, h)
+            if t and not links:
+                arrow(census_end, cx - w / 2, gh / 2)
+            census_end = cx + w / 2
         for F in col:
             w, h = size[F][0] + 2 * pad, size[F][1] + 2 * pad
             box[F] = (cx - w / 2, cx + w / 2, top - h / 2)
@@ -428,7 +472,8 @@ def cluster_graph_figure(xs: Sequence[Config], cell: float = 0.13, hgap: float =
 
 def cluster_census_figure(xs: Sequence[Config], **kw):
     """The cluster census at each step of a trajectory: the shapes present, with
-    multiplicity, each in a box, with an outer box around each census. No links. Order within a box means nothing.
+    multiplicity, each in a box, with an outer box around each census and arrows from
+    each census to the next, but no links between clusters. Order within a box means nothing.
     Takes the same options as `cluster_graph_figure`. Returns the (closed) figure."""
     return cluster_graph_figure(xs, links=False, **{"census_boxes": True, **kw})
 
@@ -438,10 +483,12 @@ CLUSTER_COLOURS = ("#0072B2", "#D55E00", "#009E73", "#CC79A7", "#E69F00", "#56B4
 
 
 def cluster_figure(x: Config, colour: bool = True, cell: float = 0.2,
-                   bounds: Optional[Bounds] = None, ncols: Optional[int] = None):
-    """A configuration with an arrow to its cluster census: each cluster in a
+                   bounds: Optional[Bounds] = None, ncols: Optional[int] = None,
+                   captions: Optional[Sequence[Optional[str]]] = None, caption_size: float = 10):
+    """A configuration beside its cluster census: each cluster in a
     box, and an outer box around them all. With `colour`,
-    each cluster has the same colour on both sides. Returns the (closed) figure."""
+    each cluster has the same colour on both sides. `captions` gives one caption
+    per subfigure (None to skip one), left first. Returns the (closed) figure."""
     from .clusters import clusters, shape
 
     cs = clusters(x)
@@ -458,12 +505,14 @@ def cluster_figure(x: Config, colour: bool = True, cell: float = 0.2,
     rowh = [max(size[F][1] for F in r) for r in rows]
     bw = max(sum(colw) + gap * (len(colw) + 1), 3)
     bh = max(sum(rowh) + gap * (len(rows) + 1), 3)
-    arrow, m = 5, 0.5
-    W, H = cw + arrow + bw, max(ch, bh)
-    fig = plt.figure(figsize=((W + 2 * m) * cell, (H + 2 * m) * cell))
+    between, m = 3, 0.5
+    W, H = cw + between + bw, max(ch, bh)
+    caps, cap_h = _captions(captions, 2, [cw + between / 2, bw + between / 2], cell, caption_size)
+    below = max(cap_h)
+    fig = plt.figure(figsize=((W + 2 * m) * cell, (H + below + 2 * m) * cell))
     ax = fig.add_axes([0, 0, 1, 1])
     ax.set_xlim(-m, W + m)
-    ax.set_ylim(-m, H + m)
+    ax.set_ylim(-m - below, H + m)
     ax.axis("off")
 
     def draw_cells(S, x0, y0, col):
@@ -475,10 +524,11 @@ def cluster_figure(x: Config, colour: bool = True, cell: float = 0.2,
     for F in cs:
         draw_cells(((i - b[0], j - b[2]) for i, j in F.cells
                     if b[0] <= i <= b[1] and b[2] <= j <= b[3]), 0, y0, cols[F])
-    from matplotlib.patches import FancyArrowPatch, FancyBboxPatch
-    ax.add_patch(FancyArrowPatch((cw + 0.8, H / 2), (cw + arrow - 0.8, H / 2), arrowstyle="-|>",
-                                 mutation_scale=14, lw=1.4, color="black", shrinkA=0, shrinkB=0))
-    left = cw + arrow
+    from matplotlib.patches import FancyBboxPatch
+    left = cw + between
+    for text, x_mid in zip(caps, (cw / 2, left + bw / 2)):
+        if text:
+            ax.text(x_mid, -0.8, text, ha="center", va="top", fontsize=caption_size)
     ax.add_patch(FancyBboxPatch((left, (H - bh) / 2), bw, bh, fc="white", ec="black", lw=1.2,
                                 boxstyle="round,pad=0,rounding_size=0.5"))
     top = (H + bh) / 2 - gap
