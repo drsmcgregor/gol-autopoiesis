@@ -42,11 +42,18 @@ def test_empty_and_figure():
 
 
 def test_glider_block_collision():
-    xs = gol.evolve(shapes.GLIDER_AND_BLOCK, 12)
-    assert [len(clusters(x)) for x in xs] == [2, 2, 2, 2, 1, 2, 2, 3, 1, 3, 2, 1, 1]
+    xs = gol.evolve(shapes.GLIDER_AND_BLOCKS, 12)
+    assert [len(clusters(x)) for x in xs] == [3, 3, 3, 3, 2, 3, 3, 4, 2, 4, 3, 2, 2]
     assert xs[11] == xs[12]
     end = cluster_graph(xs[11:])
-    assert end.labels[end.facts[0]] == shapes.BLOCK.support()
+    assert all(v == shapes.BLOCK.support() for v in end.labels.values())
+    # the extra block has no effect on the rest, and is a separate piece
+    extra = shapes.BLOCK.shift((0, 5)).support()
+    rest = gol.evolve(Config(xs[0].support() - extra), 12)
+    assert all(x.support() == extra | y.support() and not extra & y.support() for x, y in zip(xs, rest))
+    pieces = cluster_graph(xs).pieces()
+    assert len(pieces) == 2
+    assert any(all(F.cells == extra for F in p.facts) for p in pieces)
     draw.cluster_census_figure(xs)
     draw.cluster_graph_figure(xs, census_boxes=True)
     for y in (xs[0], Config()):
@@ -55,7 +62,7 @@ def test_glider_block_collision():
 
 def test_captions_one_per_subfigure():
     import pytest
-    xs = gol.evolve(shapes.GLIDER_AND_BLOCK, 3)
+    xs = gol.evolve(shapes.GLIDER_AND_BLOCKS, 3)
     draw.cluster_figure(xs[0], captions=["left", None])
     draw.cluster_census_figure(xs, captions=["$x_t$", "a long caption " * 20])
     draw.cluster_graph_figure(xs, configs=False, captions="only one")
